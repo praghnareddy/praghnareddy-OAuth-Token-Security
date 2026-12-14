@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Security Risks of OAuth Token Mismanagement in Modern Web Applications</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;font:16px/1.5 system-ui;color:#142942}header{background:#102642;color:white;padding:32px 6% 50px}main,.wrap{max-width:1120px;margin:auto}main{width:88%;margin-top:-28px}h1{font-size:clamp(26px,4vw,45px);letter-spacing:-1.5px;margin:12px 0 5px;line-height:1.12}small{font-weight:700;letter-spacing:1.4px;color:#82ebce}h2{font-size:21px;margin:0 0 12px}p{margin:8px 0 16px}header p{color:#cfdef1}section{background:white;border:1px solid #dbe3ee;border-radius:15px;padding:24px;margin-bottom:16px}button,select{font:inherit;color:inherit;background:white;border:1px solid #bacedf;border-radius:7px;padding:9px 13px;cursor:pointer}button{font-weight:600;margin:3px}button:hover,button[aria-pressed=true]{color:white;background:#126551}select{width:100%;margin:5px 0 14px}label{display:block;font-size:14px;font-weight:600}.grid{display:grid;grid-template-columns:36% 1fr;gap:16px}.flex{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.row{border-top:1px solid #e0e7ef;padding:14px 0}.row p,footer{font-size:14px;color:#496078;margin:5px 0}em{font:600 13px system-ui;padding:4px 9px;border-radius:6px;background:#ffe6df;color:#96382a}.low{background:#d8f5e9;color:#125b46}.mid{background:#fff0cc;color:#7a5106}input{width:100%;accent-color:#146e61}footer{padding-bottom:30px}a{color:#085e65}#count{color:#116c59;font-weight:700}summary{font-weight:650;cursor:pointer}@media(max-width:760px){main{width:94%}.grid{display:block}section{padding:16px}}
+</style>
+<header><div class=wrap><small>OAUTH 2.0 &nbsp; / &nbsp; POLICY SIMULATOR</small><h1>Security Risks of OAuth Token Mismanagement in Modern Web Applications</h1><p>Compare five policy decisions in a simulated web application. No accounts or tokens required.</p></div></header>
+<main><section class=flex><div id=presets><button onclick="preset(0)">Baseline</button><button onclick="preset(1)">Partial controls</button><button onclick="preset(2)">Stronger controls</button></div><button onclick="save()">Download CSV ↓</button></section>
+<div class=grid><section><h2>Policy settings</h2><div id=inputs></div><label for=time>Time since issue · <span id=clock></span></label><input id=time type=range min=0 max=60 value=10 oninput="render()"><p id=expiry></p></section>
+<section><div class=flex><h2>Scenario results</h2><span id=count></span></div><div id=results aria-live=polite></div></section></div>
+<section><details open><summary>Why expiry and replay are different</summary><p>A five-minute lifetime limits the time a bearer token remains valid. It does not establish who is presenting it. Change only the expiry setting and notice that the replay control rating stays the same.</p><p>The ratings describe the selected policies. Each row is an independent teaching scenario. Time changes only the expiry demonstration. The app assumes consistent enforcement of the selected controls and never contacts an identity provider.</p><a href="https://www.rfc-editor.org/rfc/rfc9700.html">OAuth 2.0 Security Best Current Practice (RFC 9700)</a></details></section>
+<footer>Academic demonstration · OAuth 2.0</footer></main>
+<script>
+const groups=[
+['Token storage','Script-readable storage','HttpOnly cookie','HttpOnly + Secure + SameSite cookie'],
+['Access token lifetime','60 minutes','15 minutes','5 minutes'],
+['Refresh policy','Static token','Rotation only','Rotation with reuse detection'],
+['Logout policy','Local sign-out only','Delayed revocation','Immediate server-side revocation'],
+['Replay protection','Bearer only','Anomaly monitoring','Enforced sender binding']];
+const explanations=[
+['Application scripts can read the stored value.','HttpOnly limits script access. Review transport and cross-site protections.','Cookie attributes limit exposure. Separate CSRF safeguards still matter.'],
+['The longest example leaves the widest validity window.','The example limits validity to a quarter of an hour.','Five minutes limits exposure but does not prevent replay during that time.'],
+['The same refresh credential remains valid across renewals.','Rotation replaces the old credential. The model assumes no response to detected reuse.','The model invalidates the old credential and revokes the active family on reuse.'],
+['The local session ends. The server still honours unexpired credentials.','The model assumes a delay before protected services recognise logout.','All protected services check the revocation state at the next request.'],
+['A valid bearer credential does not establish sender identity.','Monitoring can flag unusual events without proving sender identity.','The model requires valid proof from the bound sender. This is an extension to the original experiment.']];
+function assess(levels,minutes){
+const lifetime=[60,15,5][levels[1]];
+return {lifetime,valid:minutes<lifetime,rows:levels.map((v,i)=>[groups[i][0],groups[i][v+1],['High','Medium','Low'][v],explanations[i][v]])}}
+const $=id=>document.getElementById(id);
+function preset(v){document.querySelectorAll('select').forEach(s=>s.selectedIndex=v);render()}
+function render(){
+const a=Array.from(document.querySelectorAll('select'),s=>s.selectedIndex),m=+$('time').value,r=assess(a,m);
+document.querySelectorAll('#presets button').forEach((b,i)=>b.setAttribute('aria-pressed',a.every(v=>v===i)));
+$('clock').textContent=m+' min';$('expiry').textContent=r.valid?'Within lifetime · '+(r.lifetime-m)+' min remaining':'Expired at minute '+r.lifetime;
+$('count').textContent=a.filter(v=>v===2).length+' of 5 low risk';
+$('results').innerHTML=r.rows.map(([name,setting,risk,detail],i)=>'<div class=row><div class=flex><b>'+name+'</b><em class="'+['','mid','low'][a[i]]+'">'+risk+' risk</em></div><p>'+detail+'</p></div>').join('');
+return r}
+function save(){const r=render(),csv=[['Control','Policy','Risk','Explanation','Minutes','Within lifetime'],...r.rows.map(row=>[...row,$('time').value,r.valid])].map(row=>row.map(v=>'"'+v+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='oauth-review.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
+$('inputs').innerHTML=groups.map(([name,...opts])=>'<label>'+name+'<select onchange="render()">'+opts.map(v=>'<option>'+v+'</option>').join('')+'</select></label>').join('');
+preset(0)
+</script></html>
